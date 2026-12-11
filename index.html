@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nemotron Bookmarklet Agent</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #172033;
+        background: #f3f5fa;
+      }
+
+      body {
+        max-width: 760px;
+        margin: 48px auto;
+        padding: 0 20px;
+      }
+
+      main {
+        padding: 28px;
+        border: 1px solid #dfe3eb;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 12px 40px #17203312;
+      }
+
+      h1 {
+        margin-top: 0;
+        line-height: 1.2;
+      }
+
+      .warning {
+        padding: 12px 14px;
+        border-left: 4px solid #d68a00;
+        background: #fff8e6;
+      }
+
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 16px;
+        color: #fff;
+        background: #2457d6;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: 3px solid #87a8ff;
+        outline-offset: 2px;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 130px;
+        margin-top: 14px;
+        padding: 10px;
+        border: 1px solid #c9cfda;
+        border-radius: 8px;
+        font: 12px/1.4 ui-monospace, monospace;
+        overflow-wrap: anywhere;
+      }
+
+      #copy-status {
+        min-height: 1.5em;
+        color: #44506a;
+      }
+
+      .small {
+        color: #5d6678;
+        font-size: 13px;
+      }
+    </style>
+    <script>window.__NEMOTRON_SETUP_PAGE__ = true;</script>
+    <script src="agent.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Nemotron Bookmarklet Agent</h1>
+      <p>Copy the bookmarklet, save it as a browser bookmark, then select that bookmark on the page you want the agent to research.</p>
+      <p class="warning"><strong>Key safety:</strong> a key saved by the agent is stored in the current webpage's localStorage, which that site's scripts can read. Only use it on pages you trust.</p>
+      <p><button id="copy-bookmarklet" type="button">Copy Bookmarklet</button></p>
+      <label for="bookmarklet-output">Generated bookmarklet</label>
+      <textarea id="bookmarklet-output" readonly spellcheck="false" aria-label="Generated bookmarklet code"></textarea>
+      <p id="copy-status" role="status" aria-live="polite"></p>
+      <p class="small">If the browser blocks clipboard access, select and copy the generated text above. The agent runs only in the current document; page navigation can end a run.</p>
+    </main>
+    <script>
+      (function () {
+        "use strict";
+
+        var output = document.getElementById("bookmarklet-output");
+        var status = document.getElementById("copy-status");
+        var button = document.getElementById("copy-bookmarklet");
+        var operators = [
+          ">>>=", "===", "!==", "**=", "&&=", "||=", "??=", ">>>", "...",
+          "=>", "==", "!=", "<=", ">=", "++", "--", "&&", "||", "??",
+          "?.", "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>", "&=",
+          "|=", "^=", "//", "/*"
+        ];
+
+        function isWordCharacter(character) {
+          return !!character && /[A-Za-z0-9_$]/.test(character);
+        }
+
+        function readQuoted(source, start, quote) {
+          var index = start + 1;
+          var escaped = false;
+          while (index < source.length) {
+            var character = source.charAt(index);
+            if (escaped) {
+              escaped = false;
+            } else if (character === "\\") {
+              escaped = true;
+            } else if (character === quote) {
+              return index + 1;
+            }
+            index += 1;
+          }
+          throw new Error("Unterminated string in agent.js.");
+        }
+
+        function minify(source) {
+          var result = "";
+          var previous = "";
+          var index = 0;
+          var pendingSpace = false;
+          var pendingNewline = false;
+
+          while (index < source.length) {
+            var character = source.charAt(index);
+            if (/\s/.test(character)) {
+              pendingSpace = true;
+              if (character === "\n" || character === "\r") pendingNewline = true;
+              index += 1;
+              continue;
+            }
+
+            if (character === "/" && source.charAt(index + 1) === "/") {
+              index += 2;
+              while (index < source.length && source.charAt(index) !== "\n" && source.charAt(index) !== "\r") index += 1;
+              pendingSpace = true;
+              pendingNewline = true;
+              continue;
+            }
+            if (character === "/" && source.charAt(index + 1) === "*") {
+              var commentEnd = source.indexOf("*/", index + 2);
+              if (commentEnd < 0) throw new Error("Unterminated comment in agent.js.");
+              if (source.slice(index, commentEnd).indexOf("\n") >= 0) pendingNewline = true;
+              index = commentEnd + 2;
+              pendingSpace = true;
+              continue;
+            }
+
+            var token;
+            if (character === "'" || character === '"') {
+              var stringEnd = readQuoted(source, index, character);
+              token = source.slice(index, stringEnd);
+              index = stringEnd;
+            } else if (isWordCharacter(character) && !/[0-9]/.test(character)) {
+              var wordEnd = index + 1;
+              while (wordEnd < source.length && isWordCharacter(source.charAt(wordEnd))) wordEnd += 1;
+              token = source.slice(index, wordEnd);
+              index = wordEnd;
+            } else if (/[0-9]/.test(character)) {
+              var numberEnd = index + 1;
+              while (numberEnd < source.length && /[A-Za-z0-9_.]/.test(source.charAt(numberEnd))) numberEnd += 1;
+              token = source.slice(index, numberEnd);
+              index = numberEnd;
+            } else {
+              token = character;
+              for (var operatorIndex = 0; operatorIndex < operators.length; operatorIndex += 1) {
+                var candidate = operators[operatorIndex];
+                if (source.slice(index, index + candidate.length) === candidate && candidate.length > token.length) {
+                  token = candidate;
+                }
+              }
+              index += token.length;
+            }
+
+            var previousLast = previous.charAt(previous.length - 1);
+            var currentFirst = token.charAt(0);
+            var joinsWords = isWordCharacter(previousLast) && isWordCharacter(currentFirst);
+            var joinsOperator = false;
+            if (pendingSpace && !joinsWords) {
+              var joined = previousLast + currentFirst;
+              joinsOperator = operators.indexOf(joined) >= 0;
+            }
+            if (result && pendingNewline && /^(return|throw|break|continue|yield)$/.test(previous)) {
+              result += "\n";
+            } else if (result && pendingSpace && (joinsWords || joinsOperator)) {
+              result += " ";
+            }
+            result += token;
+            previous = token;
+            pendingSpace = false;
+            pendingNewline = false;
+          }
+          return result;
+        }
+
+        async function copyBookmarklet() {
+          try {
+            var factory = window.__NEMOTRON_BOOKMARKLET_AGENT__;
+            if (typeof factory !== "function") throw new Error("Could not load agent.js. Keep it beside index.html and reload this page.");
+            var bookmarklet = "javascript:(" + minify(factory.toString()) + ")()";
+            output.value = bookmarklet;
+            try {
+              await navigator.clipboard.writeText(bookmarklet);
+              status.textContent = "Bookmarklet copied. Paste it into a bookmark's URL field.";
+            } catch (clipboardError) {
+              output.focus();
+              output.select();
+              var copied = document.execCommand("copy");
+              status.textContent = copied
+                ? "Bookmarklet copied. Paste it into a bookmark's URL field."
+                : "Clipboard access was blocked. Copy the selected text above.";
+            }
+          } catch (error) {
+            status.textContent = error.message || "Could not generate the bookmarklet.";
+          }
+        }
+
+        button.addEventListener("click", copyBookmarklet);
+      })();
+    </script>
+  </body>
+</html>
