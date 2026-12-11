@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Nemotron Chat",
+  "version": "1.0.0",
+  "description": "A simple chat popup powered by NVIDIA Nemotron.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://integrate.api.nvidia.com/*"],
+  "action": {
+    "default_title": "Nemotron Chat",
+    "default_popup": "popup.html"
+  }
+}
