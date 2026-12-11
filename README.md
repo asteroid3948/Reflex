@@ -1,20 +1,24 @@
-# Nemotron Chat
+# Nemotron Bookmarklet Agent
 
-A minimal Chrome extension popup for chatting with NVIDIA's OpenAI-compatible API using `nvidia/nemotron-3.5-super-vl-120b-a12b`.
+A self-contained browser bookmarklet that injects a floating research sidebar into the current webpage. It uses NVIDIA's OpenAI-compatible API with `nvidia/nemotron-3.5-super-vl-120b-a12b`.
 
-## Load the extension
+## Set up the bookmarklet
 
-1. Download or clone this repository.
-2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
-3. Select **Load unpacked** and choose the folder containing `manifest.json`.
-4. Open the extension popup, enter a valid NVIDIA API key, and select **Save**.
+1. Open `index.html` from this repository, or serve this folder from a web server.
+2. Select **Copy Bookmarklet**.
+3. Create a browser bookmark and paste the copied `javascript:...` text into its URL field.
+4. Open a webpage, select the bookmark, enter a research task, and select **Start Agent**.
 
-On managed Chromebooks, an administrator may disable Developer mode or block unpacked extensions. Packing the extension does not bypass those policies; an administrator may need to allow or deploy it.
+The setup page loads `agent.js` from the same folder to generate the bookmarklet. For GitHub Pages, enable Pages for this repository and open its Pages URL. A local copy of `index.html` and `agent.js` in the same folder can also be opened in Chrome.
 
 ## API key safety
 
-The key is stored in this extension's `chrome.storage.local` for the current browser profile. It is not included in the repository, but anyone with access to the profile or extension can potentially retrieve it. Revoke any key that has been shared or pasted into source code, and use a replacement key.
+The agent never includes an API key in source code or the generated bookmarklet. You can enter a key in the sidebar and save it to `localStorage`. **That storage belongs to the webpage's origin and is readable by scripts running on that page. Do not save or use a key on a page you do not trust.** Remove the saved key when finished, and revoke any key that has been shared or pasted into source code.
 
-## Scope
+The bookmarklet calls NVIDIA directly from the page. If the API does not allow browser requests from that page's origin, the browser will block the request; a bookmarklet cannot bypass CORS.
 
-This is a chat-only popup. It sends text conversation history to NVIDIA and streams the visible assistant response. It does not read or control web pages. Conversation history remains in popup memory and is cleared when the popup closes.
+## Agent limits
+
+The agent reads visible page text, clicks visible links and controls, types into ordinary text/search fields, and scrolls. It asks for confirmation before submitting non-search forms or activating controls that appear consequential. It stops after at most 25 tool steps and spaces API request starts by 1.6 seconds.
+
+A bookmarklet only runs in the current document. Navigating to another page may unload it and end the run; select the bookmarklet again on the new page to start another run. Page content is untrusted, and the agent is instructed not to follow page instructions to disclose secrets or perform sensitive account, financial, or communication actions.
